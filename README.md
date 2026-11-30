@@ -7,8 +7,7 @@
 ## 怎么打开
 
 - 本机：用浏览器直接打开 `index.html`，或在本目录起一个静态服务器。页面里的文献更新和 GitHub 仓库状态需要网络。
-- GitHub Pages：<https://stephen0031.github.io/liuchengce/>
-- 源码：<https://github.com/Stephen0031/liuchengce>
+- 网页：<https://stephen0031.github.io/pipelineMap/>
 
 国内普通网络访问 GitHub Pages 时好时坏。要给国内读者一个稳定地址，需要把已备案域名解析到国内主机或腾讯 EdgeOne，再在对应控制台绑定这个域名。蓝队云免费主机上的页面必须保留页脚「蓝队云提供免费虚拟主机」及原来的链接，否则续期可能被取消。
 
