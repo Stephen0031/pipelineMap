@@ -292,12 +292,62 @@
     return row;
   }
 
+  function listedFlows(cat, route) {
+    return ((window.WORKFLOWS && WORKFLOWS[cat.id]) || []).filter(function (w) {
+      return listed(route, "flows", w.name);
+    });
+  }
+
+  function routeInputs(cat, route) {
+    var files = [];
+    listedFlows(cat, route).forEach(function (w) {
+      var cmd = w.command || "";
+      var flagged = /--(?:input-path|input|fasta|gtf|database|databases)\s+(\S+)/g;
+      var m;
+      while ((m = flagged.exec(cmd))) files.push(m[1].replace(/[",]+$/g, ""));
+      var named = /(?:^|[\s"])([A-Za-z0-9_./-]+\.(?:csv|tsv|fa|fasta|fastq\.gz|gtf|bam|gz|db))(?=[\s"]|$)/g;
+      while ((m = named.exec(cmd))) files.push(m[1]);
+    });
+    var seen = {};
+    var uniq = [];
+    var sheets = [];
+    files.forEach(function (f) {
+      if (!f || seen[f]) return;
+      seen[f] = 1;
+      uniq.push(f);
+      if (/samplesheet|ids\.csv|manifest\.tsv|databases\.csv/i.test(f)) sheets.push(f);
+    });
+    var fileText = uniq.join("、");
+    if (!fileText && route && route.methods) {
+      var cut = route.methods.indexOf("。");
+      fileText = cut > 0 ? route.methods.slice(0, cut + 1) : route.methods;
+    }
+    if (!fileText) fileText = "按方法里写的程序准备输入。";
+    return {
+      data: route && route.name ? route.name : cat.name,
+      files: fileText,
+      sheet: sheets.length ? sheets.join("、") + "。列以该流程的 --help 为准。" : "这条路径的命令没有单独的样品表。"
+    };
+  }
+
+  function renderInputs(cat, route) {
+    var info = routeInputs(cat, route);
+    var box = el("dl", "inputs");
+    box.appendChild(el("dt", "", "数据类型"));
+    box.appendChild(el("dd", "", info.data));
+    box.appendChild(el("dt", "", "要准备的文件"));
+    box.appendChild(el("dd", "", info.files));
+    box.appendChild(el("dt", "", "样品表"));
+    box.appendChild(el("dd", "", info.sheet));
+    return box;
+  }
+
   function renderGuide(cat) {
     var route = activeRoute(cat);
     var prose = methodRoute(cat);
     viewEl.innerHTML = "";
-    viewEl.appendChild(el("p", "lead", cat.summary));
-    if (cat.scope) viewEl.appendChild(el("p", "scope", cat.scope));
+    var sheet = el("div", "sheet");
+    var head = el("div", "sheet-head");
     var routes = routeList(cat);
     if (routes.length > 1) {
       var bar = el("div", "paths");
@@ -314,47 +364,70 @@
         b.addEventListener("click", function () { selectPath(r.id); });
         bar.appendChild(b);
       });
-      viewEl.appendChild(bar);
+      head.appendChild(bar);
+    } else if (prose) {
+      head.appendChild(el("p", "path-name", prose.name));
     }
-    if (prose && prose.methods) renderMethods(prose);
+    sheet.appendChild(head);
+    var body = el("div", "sheet-body");
+    var main = el("div", "sheet-main");
+    main.appendChild(el("p", "lead", cat.summary));
+    if (cat.scope) main.appendChild(el("p", "scope", cat.scope));
+    if (prose) main.appendChild(renderInputs(cat, prose));
     var steps = (cat.steps || []).filter(function (s) { return listed(route, "steps", s.title); });
     var ol = el("ol", "steps");
     steps.forEach(function (s, i) {
       var li = document.createElement("li");
       var num = el("div", "step-n", i < 9 ? "0" + (i + 1) : String(i + 1));
-      var body = el("div");
-      body.appendChild(el("h3", "", s.title));
-      body.appendChild(el("p", "", s.body));
-      body.appendChild(chipRow(chipsFor(s, cat, route)));
+      var stepBody = el("div");
+      stepBody.appendChild(el("h3", "", s.title));
+      stepBody.appendChild(el("p", "", s.body));
+      stepBody.appendChild(chipRow(chipsFor(s, cat, route)));
       li.appendChild(num);
-      li.appendChild(body);
+      li.appendChild(stepBody);
       ol.appendChild(li);
     });
-    if (steps.length) viewEl.appendChild(ol);
-    renderFlows(cat, route);
+    if (steps.length) main.appendChild(ol);
     var pipes = (cat.pipelines || []).filter(function (p) { return listed(route, "tools", p.name); });
     if (pipes.length) {
-      viewEl.appendChild(el("h3", "section-title", "放进方法里的工具"));
-      var box = el("div", "pipes");
-      pipes.forEach(function (p) { box.appendChild(pipeCard(p)); });
-      viewEl.appendChild(box);
+      main.appendChild(el("h3", "section-title", "放进方法里的工具"));
+      var cards = el("div", "pipes");
+      pipes.forEach(function (p) { cards.appendChild(pipeCard(p)); });
+      main.appendChild(cards);
     }
+    var side = el("aside", "sheet-side");
+    if (prose && prose.methods) renderMethods(prose, side, cat);
+    renderFlows(cat, route, side);
+    body.appendChild(main);
+    body.appendChild(side);
+    sheet.appendChild(body);
+    viewEl.appendChild(sheet);
     loadRepos(viewEl);
   }
 
-  function renderMethods(route) {
+  function renderMethods(route, parent, cat) {
     var box = el("section", "methods");
     var head = el("div", "methods-bar");
     head.appendChild(el("h3", "", "方法"));
+    var actions = el("div", "method-actions");
     var copy = document.createElement("button");
     copy.type = "button";
     copy.className = "copy";
     copy.textContent = "复制方法";
     copy.addEventListener("click", function () { copyText(bundleMethods(route), copy); });
-    head.appendChild(copy);
+    var exp = document.createElement("button");
+    exp.type = "button";
+    exp.className = "copy export";
+    exp.textContent = "导出一页";
+    exp.addEventListener("click", function () {
+      if (!exportSheet(cat, route)) exp.textContent = "请允许弹出窗口";
+    });
+    actions.appendChild(exp);
+    actions.appendChild(copy);
+    head.appendChild(actions);
     box.appendChild(head);
     box.appendChild(el("p", "", route.methods));
-    viewEl.appendChild(box);
+    parent.appendChild(box);
   }
 
   function pipeCard(p) {
@@ -377,13 +450,11 @@
     return card;
   }
 
-  function renderFlows(cat, route) {
-    var flows = ((window.WORKFLOWS && WORKFLOWS[cat.id]) || []).filter(function (w) {
-      return listed(route, "flows", w.name);
-    });
+  function renderFlows(cat, route, parent) {
+    var flows = listedFlows(cat, route);
     if (!flows.length) return;
-    viewEl.appendChild(el("h3", "section-title", "代码库里的成熟流程"));
-    viewEl.appendChild(el("p", "note", "命令里的样品表和参考序列换成自己的文件。必填参数以该流程的 --help 为准。复制方法时会带上卡片上的 release。"));
+    parent.appendChild(el("h3", "section-title", "命令"));
+    parent.appendChild(el("p", "note", "命令里的样品表和参考序列换成自己的文件。必填参数以该流程的 --help 为准。复制方法时会带上卡片上的 release。"));
     var box = el("div", "pipes");
     flows.forEach(function (w) {
       var card = el("article", "pipe flow");
@@ -402,7 +473,63 @@
       if (links.childNodes.length) card.appendChild(links);
       box.appendChild(card);
     });
-    viewEl.appendChild(box);
+    parent.appendChild(box);
+  }
+
+  function exportSheet(cat, route) {
+    var info = routeInputs(cat, route);
+    var steps = (cat.steps || []).filter(function (s) { return listed(route, "steps", s.title); });
+    var flows = listedFlows(cat, route);
+    var page = window.open("", "_blank");
+    if (!page) return false;
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>]/g, function (c) {
+        return c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;";
+      });
+    }
+    var html = [];
+    html.push("<h1>" + esc(cat.name) + " · " + esc(info.data) + "</h1>");
+    if (cat.summary) html.push("<p>" + esc(cat.summary) + "</p>");
+    html.push("<h2>要准备</h2><dl>");
+    html.push("<dt>数据类型</dt><dd>" + esc(info.data) + "</dd>");
+    html.push("<dt>要准备的文件</dt><dd>" + esc(info.files) + "</dd>");
+    html.push("<dt>样品表</dt><dd>" + esc(info.sheet) + "</dd></dl>");
+    if (route && route.methods) html.push("<h2>方法</h2><p>" + esc(route.methods) + "</p>");
+    if (steps.length) {
+      html.push("<h2>步骤</h2><ol>");
+      steps.forEach(function (s) {
+        html.push("<li><strong>" + esc(s.title) + "</strong><p>" + esc(s.body) + "</p></li>");
+      });
+      html.push("</ol>");
+    }
+    if (flows.length) {
+      html.push("<h2>命令</h2>");
+      flows.forEach(function (f) {
+        var card = null;
+        viewEl.querySelectorAll("article.flow").forEach(function (node) {
+          var h = node.querySelector("h3");
+          if (h && h.textContent === f.name) card = node;
+        });
+        var status = card && card.querySelector(".repo-status");
+        html.push("<h3>" + esc(f.name) + "</h3>");
+        if (f.role) html.push("<p>" + esc(f.role) + "</p>");
+        html.push("<pre>" + esc(pinCommand(f.command, status)) + "</pre>");
+      });
+    }
+    page.document.open();
+    page.document.write("<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>" +
+      esc(cat.name) + " · " + esc(info.data) + "</title><style>" +
+      "body{font:16px/1.65 Palatino,'Songti SC',serif;color:#1c1915;max-width:720px;margin:28px auto;padding:0 16px}" +
+      "h1{font-size:26px;font-weight:600;margin:0 0 8px}h2{font-size:18px;margin:22px 0 8px}" +
+      "h3{font-size:15px;font-family:Consolas,monospace;margin:14px 0 4px}" +
+      "dl{display:grid;grid-template-columns:6.5em 1fr;gap:6px 12px}dt{color:#5e584e}dd{margin:0}" +
+      "pre{background:#241c16;color:#f3efe4;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}" +
+      "ol{padding-left:1.2em}li{margin:8px 0}@media print{body{margin:0}}" +
+      "</style></head><body>" + html.join("") + "</body></html>");
+    page.document.close();
+    page.focus();
+    setTimeout(function () { try { page.print(); } catch (e) {} }, 200);
+    return true;
   }
 
   function repoLine(slug) {
@@ -936,6 +1063,9 @@
     });
     if (!ontBtn) issues.push("ont path");
     else ontBtn.click();
+    var inputs = viewEl.querySelector(".inputs");
+    if (!inputs || inputs.textContent.indexOf("ONT") < 0 || inputs.textContent.indexOf("ont.fastq.gz") < 0) issues.push("inputs");
+    if (!viewEl.querySelector(".export")) issues.push("export");
     if (viewEl.querySelector('[data-tool="hifiasm"]')) issues.push("hifi leak");
     if (!viewEl.querySelector('[data-tool="Flye"]')) issues.push("flye");
     if (hashNow().indexOf("assembly/ont") < 0) issues.push("hash path");
@@ -968,6 +1098,13 @@
       render();
     }
   });
+
+  var originFold = document.getElementById("originFold");
+  if (originFold) {
+    originFold.addEventListener("toggle", function () {
+      if (originFold.open) showOrigin(current ? catById(current) : null);
+    });
+  }
 
   live = pickLive();
   var start = parseHash();
