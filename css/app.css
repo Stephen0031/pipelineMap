@@ -186,7 +186,9 @@ a { color: var(--accent); }
   margin: 0;
   color: var(--muted);
   font-size: 13px;
+  line-height: 1.45;
   text-align: right;
+  max-width: 280px;
 }
 
 #refreshBtn {
@@ -337,8 +339,9 @@ a { color: var(--accent); }
   top: 0;
   z-index: 4;
   background: var(--paper);
-  padding: 8px 0;
+  padding: 8px 0 12px;
   border-bottom: 1px solid var(--line);
+  box-shadow: 0 12px 0 var(--paper);
 }
 
 .sheet-head .paths { margin-top: 0; }
@@ -359,7 +362,7 @@ a { color: var(--accent); }
 
 .sheet-side {
   position: sticky;
-  top: 3.6rem;
+  top: 4.4rem;
   max-height: calc(100dvh - 4.8rem);
   overflow: auto;
   min-width: 0;
@@ -447,6 +450,21 @@ a { color: var(--accent); }
 .atlas em { display: block; }
 .atlas p { grid-column: 2; margin: 4px 0 0; color: var(--muted); font-size: 14px; }
 
+.hits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px 2.6em;
+}
+
+.hit {
+  background: transparent;
+  border: 1px solid var(--line);
+  padding: 2px 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
 .steps {
   list-style: none;
   margin: 18px 0 0;
@@ -459,7 +477,20 @@ a { color: var(--accent); }
   gap: 8px 12px;
   padding: 14px 0;
   border-top: 1px solid var(--line);
+  scroll-margin-top: 76px;
 }
+
+.steps li.find { background: rgba(143, 61, 43, 0.06); }
+
+.tick {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.tick input { margin-top: 6px; }
+
+.steps li.done h3 { color: var(--muted); }
 
 .step-n {
   font-family: var(--mono);
@@ -768,6 +799,9 @@ a { color: var(--accent); }
 @media screen and (max-width: 1180px) {
   .sheet-body { display: block; }
   .sheet-side { position: static; max-height: none; }
+  .top { flex-direction: column; }
+  .actions { align-items: flex-start; }
+  #status { text-align: left; max-width: 42em; }
 }
 
 @media screen and (max-width: 860px) {
