@@ -7,9 +7,13 @@
   var tab = "guide";
   var refreshing = false;
   var repoCacheKey = "sx_repo_v1";
+  var doneKey = "sx_done_v1";
+  var doneMap = {};
+  var focusStep = "";
   var repoCache = {};
   var repoWait = {};
   try { repoCache = JSON.parse(localStorage.getItem(repoCacheKey) || "{}") || {}; } catch (e) { repoCache = {}; }
+  try { doneMap = JSON.parse(localStorage.getItem(doneKey) || "{}") || {}; } catch (e) { doneMap = {}; }
 
   var titleEl = document.getElementById("title");
   var enEl = document.getElementById("en");
@@ -32,11 +36,14 @@
     return "";
   }
 
-  function fmt(iso) {
-    if (!iso) return "文献尚未更新";
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return iso;
-    return "文献更新于 " + d.toLocaleString("zh-CN", { hour12: false });
+  function literatureNote() {
+    var fileAt = (window.LIVE && LIVE.updated) || "";
+    var when = live.updated;
+    if (!when) return "文献尚未更新。点「立即更新文献」后，新结果只留在这台浏览器。";
+    var stamp = new Date(when);
+    var text = isNaN(stamp.getTime()) ? when : stamp.toLocaleString("zh-CN", { hour12: false });
+    if (fileAt && when > fileAt) return "这台浏览器更新于 " + text + "。别人打开仍是页面自带的文献。";
+    return "页面自带的文献，更新于 " + text + "。点按钮只更新这台浏览器。";
   }
 
   function ageHours(iso) {
@@ -179,7 +186,14 @@
         if (c.id === current) b.className = "on";
         b.appendChild(el("span", "", c.name));
         b.appendChild(el("small", "", c.en));
-        b.addEventListener("click", function () { open(c.id); });
+        b.addEventListener("click", function () {
+          var q = queryText();
+          if (q) {
+            var hits = hitsFor(c, q);
+            if (hits.length) { jumpTo(hits[0]); return; }
+          }
+          open(c.id);
+        });
         navEl.appendChild(b);
       });
     });
@@ -240,7 +254,7 @@
     viewEl.innerHTML = "";
     var lead = el("p", "lead", "每一类先写现在实际在用的步骤。有分叉的方向先选数据类型，再展开对应步骤、工具和可复制的方法。文献按被引和发表日期更新，并另收综述，两边互不覆盖。");
     viewEl.appendChild(lead);
-    var date = el("p", "caption", "攻略整理于 " + (G.reviewed || "") + "。文献来自 Europe PMC（PubMed、预印本和开放全文）。");
+    var date = el("p", "caption", "攻略整理于 " + (G.reviewed || "") + "。文献来自 Europe PMC。右上角若写「页面自带」，别人看到的就是这一份；在这台浏览器里更新，不会改到别人打开的页面。");
     viewEl.appendChild(date);
     if (!cats.length) {
       viewEl.appendChild(el("p", "empty", "没有匹配的方向或工具。"));
@@ -264,8 +278,24 @@
       card.appendChild(el("strong", "", c.name));
       card.appendChild(el("em", "", c.en));
       card.appendChild(el("p", "", c.blurb));
-      card.addEventListener("click", function () { open(c.id); });
+      var hits = queryText() ? hitsFor(c, queryText()) : [];
+      card.addEventListener("click", function () {
+        if (hits.length) jumpTo(hits[0]);
+        else open(c.id);
+      });
       grid.appendChild(card);
+      if (hits.length) {
+        var row = el("div", "hits");
+        hits.forEach(function (h) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "hit";
+          b.textContent = h.label;
+          b.addEventListener("click", function () { jumpTo(h); });
+          row.appendChild(b);
+        });
+        grid.appendChild(row);
+      }
     });
     viewEl.appendChild(grid);
     var how = document.createElement("details");
@@ -330,6 +360,142 @@
     };
   }
 
+  function routeMarks(cat) {
+    var routes = routeList(cat);
+    return routes.map(function (r) {
+      var marks = [];
+      function add(s) {
+        s = String(s || "").trim().toLowerCase();
+        if (s.length < 2 || marks.indexOf(s) >= 0) return;
+        marks.push(s);
+      }
+      add(r.name);
+      if (r.name.indexOf("仅") === 0) add(r.name.slice(1));
+      r.name.split(/[与和、\s]+/).forEach(add);
+      var others = routes.filter(function (o) { return o !== r; });
+      (r.tools || []).forEach(function (t) {
+        var shared = others.some(function (o) {
+          return (o.tools || []).some(function (x) { return x.toLowerCase() === t.toLowerCase(); });
+        });
+        if (!shared) add(t);
+      });
+      var latin = (r.methods || "").match(/[A-Za-z][A-Za-z0-9.+'-]*/g) || [];
+      latin.forEach(function (tok) {
+        var caps = tok === tok.toUpperCase() && tok.length >= 3;
+        var numbered = /[0-9]/.test(tok) && tok.length >= 2;
+        if (tok.length < 4 && !caps && !numbered) return;
+        var low = tok.toLowerCase();
+        var shared = others.some(function (o) {
+          if ((o.methods || "").toLowerCase().indexOf(low) >= 0) return true;
+          return (o.tools || []).some(function (t) { return t.toLowerCase() === low; });
+        });
+        if (!shared) add(tok);
+      });
+      return marks;
+    });
+  }
+
+  function hasMark(text, mark) {
+    if (!mark) return false;
+    if (/^[a-z0-9.+'-]+$/.test(mark)) {
+      var re = new RegExp("(^|[^a-z0-9])" + mark.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&") + "([^a-z0-9]|$)");
+      return re.test(text);
+    }
+    var from = 0;
+    while (from < text.length) {
+      var at = text.indexOf(mark, from);
+      if (at < 0) return false;
+      var prev = at > 0 ? text.charAt(at - 1) : "";
+      if (prev && /[\u4e00-\u9fff]/.test(prev)) { from = at + mark.length; continue; }
+      return true;
+    }
+    return false;
+  }
+
+  function stepText(cat, route, step) {
+    var body = step.body || "";
+    var routes = routeList(cat);
+    if (!route || routes.length < 2) return body;
+    var packs = routeMarks(cat);
+    var mine = routes.indexOf(route);
+    var parts = body.split("。");
+    var kept = [];
+    parts.forEach(function (part, i) {
+      if (!part.trim()) return;
+      var sentence = i < parts.length - 1 ? part + "。" : part;
+      var low = sentence.toLowerCase();
+      var hit = [];
+      packs.forEach(function (marks, idx) {
+        if (marks.some(function (m) { return hasMark(low, m); })) hit.push(idx);
+      });
+      if (!hit.length || hit.indexOf(mine) >= 0) kept.push(sentence);
+    });
+    var text = kept.join("").trim();
+    return text || body;
+  }
+
+  function pathForTool(cat, name) {
+    var routes = routeList(cat);
+    var low = name.toLowerCase();
+    for (var i = 0; i < routes.length; i++) {
+      if ((routes[i].tools || []).some(function (t) { return t.toLowerCase() === low; })) return routes[i].id;
+    }
+    return routes[0] ? routes[0].id : "";
+  }
+
+  function pathForStep(cat, step, low) {
+    var routes = routeList(cat).filter(function (r) {
+      return !r.steps || r.steps.indexOf(step.title) >= 0;
+    });
+    for (var i = 0; i < routes.length; i++) {
+      if ((routes[i].tools || []).some(function (t) {
+        return low.indexOf(t.toLowerCase()) >= 0 || t.toLowerCase().indexOf(low) >= 0;
+      })) return routes[i].id;
+    }
+    return routes[0] ? routes[0].id : "";
+  }
+
+  function hitsFor(cat, q) {
+    var low = String(q || "").trim().toLowerCase();
+    if (!low) return [];
+    var hits = [];
+    (cat.pipelines || []).forEach(function (p) {
+      var name = p.name.toLowerCase();
+      if (name !== low && (p.name + " " + (p.role || "")).toLowerCase().indexOf(low) < 0) return;
+      var step = "";
+      (cat.steps || []).some(function (s) {
+        var inTools = (s.tools || []).some(function (t) { return t.toLowerCase() === name; });
+        if (inTools || (s.body || "").toLowerCase().indexOf(name) >= 0) { step = s.title; return true; }
+      });
+      hits.push({ cat: cat.id, step: step, path: pathForTool(cat, p.name), rank: name === low ? 5 : 3, label: p.name });
+    });
+    (cat.steps || []).forEach(function (s) {
+      var title = (s.title || "").toLowerCase();
+      var blob = (s.title + " " + s.body + " " + (s.tools || []).join(" ")).toLowerCase();
+      if (blob.indexOf(low) < 0) return;
+      var rank = title.indexOf(low) >= 0 ? 2 : 1;
+      (s.tools || []).forEach(function (t) { if (t.toLowerCase() === low) rank = 4; });
+      hits.push({ cat: cat.id, step: s.title, path: pathForStep(cat, s, low), rank: rank, label: s.title });
+    });
+    hits.sort(function (a, b) { return b.rank - a.rank; });
+    var seen = {};
+    var out = [];
+    hits.forEach(function (h) {
+      var key = h.step + "/" + h.path;
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push(h);
+    });
+    return out.slice(0, 3);
+  }
+
+  function jumpTo(hit) {
+    focusStep = hit.step || "";
+    open(hit.cat, hit.path || "");
+  }
+
+  function stepDoneId(cat, title) { return cat.id + "/" + title; }
+
   function renderInputs(cat, route) {
     var info = routeInputs(cat, route);
     var box = el("dl", "inputs");
@@ -378,10 +544,25 @@
     var ol = el("ol", "steps");
     steps.forEach(function (s, i) {
       var li = document.createElement("li");
+      li.setAttribute("data-step", s.title);
+      var id = stepDoneId(cat, s.title);
+      if (doneMap[id]) li.classList.add("done");
       var num = el("div", "step-n", i < 9 ? "0" + (i + 1) : String(i + 1));
       var stepBody = el("div");
-      stepBody.appendChild(el("h3", "", s.title));
-      stepBody.appendChild(el("p", "", s.body));
+      var tick = el("label", "tick");
+      var box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = !!doneMap[id];
+      box.addEventListener("change", function () {
+        if (box.checked) doneMap[id] = 1;
+        else delete doneMap[id];
+        try { localStorage.setItem(doneKey, JSON.stringify(doneMap)); } catch (e) {}
+        li.classList.toggle("done", box.checked);
+      });
+      tick.appendChild(box);
+      tick.appendChild(el("h3", "", s.title));
+      stepBody.appendChild(tick);
+      stepBody.appendChild(el("p", "", stepText(cat, route || prose, s)));
       stepBody.appendChild(chipRow(chipsFor(s, cat, route)));
       li.appendChild(num);
       li.appendChild(stepBody);
@@ -402,6 +583,17 @@
     body.appendChild(side);
     sheet.appendChild(body);
     viewEl.appendChild(sheet);
+    if (focusStep) {
+      var found = null;
+      viewEl.querySelectorAll("[data-step]").forEach(function (node) {
+        if (node.getAttribute("data-step") === focusStep) found = node;
+      });
+      if (found) {
+        found.classList.add("find");
+        found.scrollIntoView({ block: "start" });
+      }
+      focusStep = "";
+    }
     loadRepos(viewEl);
   }
 
@@ -498,9 +690,22 @@
     if (steps.length) {
       html.push("<h2>步骤</h2><ol>");
       steps.forEach(function (s) {
-        html.push("<li><strong>" + esc(s.title) + "</strong><p>" + esc(s.body) + "</p></li>");
+        var mark = doneMap[stepDoneId(cat, s.title)] ? "已完成。 " : "";
+        html.push("<li><strong>" + esc(mark + s.title) + "</strong><p>" + esc(stepText(cat, route, s)) + "</p></li>");
       });
       html.push("</ol>");
+    }
+    var pipes = (cat.pipelines || []).filter(function (p) { return listed(route, "tools", p.name); });
+    if (pipes.length) {
+      html.push("<h2>工具和论文</h2><ul>");
+      pipes.forEach(function (p) {
+        html.push("<li><strong>" + esc(p.name) + "</strong>");
+        if (p.year) html.push(" " + esc(String(p.year)));
+        if (p.role) html.push("<br>" + esc(p.role));
+        if (p.doi) html.push("<br>https://doi.org/" + esc(p.doi));
+        html.push("</li>");
+      });
+      html.push("</ul>");
     }
     if (flows.length) {
       html.push("<h2>命令</h2>");
@@ -593,7 +798,7 @@
   }
 
   function render() {
-    statusEl.textContent = fmt(live.updated);
+    statusEl.textContent = literatureNote();
     renderNav();
     renderTabs();
     if (!current) {
@@ -826,7 +1031,7 @@
       return stepCite().then(function () {
         if (!successes && failures >= G.categories.length) throw new Error("network");
         remember();
-        statusEl.textContent = fmt(live.updated);
+        statusEl.textContent = literatureNote();
       });
     }).catch(function () {
       statusEl.textContent = "浏览器没有连上 Europe PMC。现有文献仍可用。在本目录运行 update.ps1 也可以更新。";
@@ -1039,6 +1244,13 @@
     qEl.value = "hifiasm";
     render();
     if (visibleCats().length < 1) issues.push("search");
+    var hit = viewEl.querySelector(".hit");
+    if (!hit) issues.push("hit");
+    else hit.click();
+    if (hashNow().indexOf("assembly/hifi") < 0) issues.push("hit path");
+    var found = viewEl.querySelector(".steps li.find");
+    if (!found || found.textContent.indexOf("hifiasm") < 0) issues.push("hit step");
+    if (found && found.textContent.indexOf("短读长") >= 0) issues.push("hit trim");
     qEl.value = "";
     open("metagenome");
     tab = "cited";
@@ -1066,6 +1278,12 @@
     var inputs = viewEl.querySelector(".inputs");
     if (!inputs || inputs.textContent.indexOf("ONT") < 0 || inputs.textContent.indexOf("ont.fastq.gz") < 0) issues.push("inputs");
     if (!viewEl.querySelector(".export")) issues.push("export");
+    var stepTextNow = "";
+    viewEl.querySelectorAll(".steps p").forEach(function (p) { stepTextNow += p.textContent; });
+    if (stepTextNow.indexOf("hifiasm") >= 0 || stepTextNow.indexOf("达不到染色体") >= 0) issues.push("ont trim");
+    if (stepTextNow.indexOf("Flye") < 0) issues.push("ont sentence");
+    if (!viewEl.querySelector(".tick input")) issues.push("tick");
+    if (statusEl.textContent.indexOf("这台浏览器") < 0) issues.push("live note");
     if (viewEl.querySelector('[data-tool="hifiasm"]')) issues.push("hifi leak");
     if (!viewEl.querySelector('[data-tool="Flye"]')) issues.push("flye");
     if (hashNow().indexOf("assembly/ont") < 0) issues.push("hash path");
@@ -1084,6 +1302,20 @@
   }
 
   qEl.addEventListener("input", function () { render(); });
+  qEl.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    var q = queryText();
+    if (!q) return;
+    var best = null;
+    visibleCats().forEach(function (c) {
+      hitsFor(c, q).forEach(function (h) {
+        if (!best || h.rank > best.rank) best = h;
+      });
+    });
+    if (!best) return;
+    e.preventDefault();
+    jumpTo(best);
+  });
   jumpEl.addEventListener("change", function () { open(jumpEl.value); });
   refreshBtn.addEventListener("click", function () { refreshLive(); });
   window.addEventListener("hashchange", function () {
