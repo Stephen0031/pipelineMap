@@ -6,7 +6,7 @@
   <title>流程册 · 生信分析攻略</title>
   <meta name="description" content="按方向整理的生信分析流程，附 Europe PMC 高引用和最新文献，可每天更新。">
   <link rel="icon" href="assets/favicon.svg">
-  <link rel="stylesheet" href="css/app.css?v=2">
+  <link rel="stylesheet" href="css/app.css?v=3">
 </head>
 <body>
   <div class="app">
@@ -32,19 +32,22 @@
             <button id="refreshBtn" type="button">立即更新文献</button>
           </div>
         </header>
-        <section class="origin" aria-label="文献来源地图">
-          <div class="origin-map">
-            <div class="origin-kicker"><span id="originDot" class="live-dot settled"></span><span>来源</span></div>
-            <svg id="world" role="img" aria-label="文献机构来源地图"></svg>
-            <p id="originTip" class="origin-tip" hidden></p>
-          </div>
-          <div class="origin-side">
-            <p id="originTitle" class="origin-title">文献从哪里来</p>
-            <p id="originCount" class="origin-count"></p>
-            <p id="originNote" class="origin-note">文献来自 Europe PMC。点是作者机构，位置来自 OpenAlex。</p>
-            <ol id="originList"></ol>
-          </div>
-        </section>
+        <details id="originFold" class="origin-fold">
+          <summary>来源</summary>
+          <section class="origin" aria-label="文献来源地图">
+            <div class="origin-map">
+              <div class="origin-kicker"><span id="originDot" class="live-dot settled"></span><span>来源</span></div>
+              <svg id="world" role="img" aria-label="文献机构来源地图"></svg>
+              <p id="originTip" class="origin-tip" hidden></p>
+            </div>
+            <div class="origin-side">
+              <p id="originTitle" class="origin-title">文献从哪里来</p>
+              <p id="originCount" class="origin-count"></p>
+              <p id="originNote" class="origin-note">文献来自 Europe PMC。点是作者机构，位置来自 OpenAlex。</p>
+              <ol id="originList"></ol>
+            </div>
+          </section>
+        </details>
         <div id="tabs" class="tabs" hidden></div>
         <div id="view"></div>
         <p class="host-credit"><a href="https://www.landui.com?refer_host=lanMjY5NTQzdWk=" target="_blank" rel="noreferrer">蓝队云提供免费虚拟主机</a></p>
