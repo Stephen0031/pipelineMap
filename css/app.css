@@ -238,9 +238,9 @@ a { color: var(--accent); }
 }
 
 .paths button.on {
-  background: var(--side);
-  color: var(--side-text);
-  border-color: var(--side);
+  background: transparent;
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 .methods {
@@ -332,23 +332,83 @@ a { color: var(--accent); }
   color: var(--ink);
 }
 
-.atlas {
+.sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--paper);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.sheet-head .paths { margin-top: 0; }
+
+.path-name {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 18px;
+}
+
+.sheet-body {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  gap: 28px;
+  align-items: start;
+  margin-top: 16px;
+}
+
+.sheet-side {
+  position: sticky;
+  top: 3.6rem;
+  max-height: calc(100dvh - 4.8rem);
+  overflow: auto;
+  min-width: 0;
+}
+
+.sheet-side .methods { margin-top: 0; }
+
+.sheet-side .section-title { margin-top: 18px; }
+
+.method-actions { display: flex; gap: 8px; flex: none; }
+
+.inputs {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.inputs dt {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.inputs dd { margin: 0; overflow-wrap: anywhere; }
+
+.atlas {
+  display: flex;
+  flex-direction: column;
   margin-top: 8px;
+  border-top: 1px solid var(--line);
 }
 
 .atlas button {
+  display: grid;
+  grid-template-columns: 2.6em minmax(0, 1fr);
+  column-gap: 8px;
   text-align: left;
-  background: var(--paper-2);
-  border: 1px solid var(--line);
-  padding: 14px 14px 12px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 2px;
   cursor: pointer;
   min-width: 0;
 }
 
-.atlas button:hover { border-color: #c9b89a; }
+.atlas button:hover { background: rgba(28, 25, 21, 0.04); }
 
 .atlas .num {
   font-family: var(--mono);
@@ -359,7 +419,7 @@ a { color: var(--accent); }
 .atlas strong {
   display: block;
   font-family: var(--serif);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   margin-top: 2px;
 }
@@ -377,12 +437,15 @@ a { color: var(--accent); }
 }
 
 .group-label {
-  grid-column: 1 / -1;
-  margin: 12px 0 0;
+  margin: 22px 0 0;
   font-size: 13px;
   letter-spacing: 0.14em;
   color: var(--muted);
 }
+
+.atlas .num { grid-row: 1 / span 2; padding-top: 4px; }
+.atlas em { display: block; }
+.atlas p { grid-column: 2; margin: 4px 0 0; color: var(--muted); font-size: 14px; }
 
 .steps {
   list-style: none;
@@ -434,7 +497,7 @@ a { color: var(--accent); }
 .pipe {
   background: var(--paper-2);
   border: 1px solid var(--line);
-  padding: 14px 16px;
+  padding: 12px 14px;
   min-width: 0;
 }
 
@@ -518,12 +581,26 @@ a { color: var(--accent); }
 
 .host-credit a { color: var(--muted); }
 
+.origin-fold {
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+}
+
+.origin-fold summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  letter-spacing: 0.14em;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .origin {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(240px, 0.78fr);
-  margin-top: 18px;
+  margin-top: 0;
   background: #101a16;
-  border: 1px solid #24362c;
+  border: 0;
   min-width: 0;
   color: #e7efe8;
   position: relative;
@@ -688,6 +765,11 @@ a { color: var(--accent); }
   overflow-wrap: anywhere;
 }
 
+@media screen and (max-width: 1180px) {
+  .sheet-body { display: block; }
+  .sheet-side { position: static; max-height: none; }
+}
+
 @media screen and (max-width: 860px) {
   .app { display: block; height: auto; }
   .side { width: auto; position: sticky; top: 0; z-index: 2; height: auto; }
@@ -698,7 +780,9 @@ a { color: var(--accent); }
   .actions { align-items: flex-start; }
   #status { text-align: left; }
   .top h2 { font-size: 28px; }
-  .atlas { grid-template-columns: 1fr; }
+  .atlas { display: flex; }
+  .sheet-body { display: block; }
+  .sheet-side { position: static; max-height: none; }
   .origin { grid-template-columns: 1fr; }
   .origin-side { border-left: 0; border-top: 1px solid #24362c; }
   #originList { max-height: 200px; }
