@@ -9,8 +9,10 @@
   var repoCacheKey = "sx_repo_v1";
   var doneKey = "sx_done_v1";
   var notesKey = "sx_notes_v1";
+  var feedsKey = "sx_feeds_v1";
   var doneMap = {};
   var notes = [];
+  var feeds = { at: "", items: [] };
   var focusStep = "";
   var repoCache = {};
   var repoWait = {};
@@ -18,6 +20,11 @@
   try { doneMap = JSON.parse(localStorage.getItem(doneKey) || "{}") || {}; } catch (e) { doneMap = {}; }
   try { notes = JSON.parse(localStorage.getItem(notesKey) || "[]") || []; } catch (e) { notes = []; }
   if (!Array.isArray(notes)) notes = [];
+  try {
+    var rawFeeds = JSON.parse(localStorage.getItem(feedsKey) || "{}");
+    if (rawFeeds && Array.isArray(rawFeeds.items)) feeds = rawFeeds;
+  } catch (e) { feeds = { at: "", items: [] }; }
+  if (!Array.isArray(feeds.items)) feeds = { at: "", items: [] };
 
   var titleEl = document.getElementById("title");
   var enEl = document.getElementById("en");
@@ -562,25 +569,118 @@
     return { fresh: fresh, old: old };
   }
 
+  function saveFeeds() {
+    try { localStorage.setItem(feedsKey, JSON.stringify({ at: feeds.at || "", items: feeds.items || [] })); } catch (e) {}
+  }
+
+  function isoDay(value) {
+    var d = value instanceof Date ? value : new Date(value);
+    if (isNaN(d.getTime())) return "";
+    var m = String(d.getMonth() + 1);
+    var day = String(d.getDate());
+    if (m.length < 2) m = "0" + m;
+    if (day.length < 2) day = "0" + day;
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+
+  function toolRepo(cat, name) {
+    var pipes = (cat && cat.pipelines) || [];
+    for (var i = 0; i < pipes.length; i++) {
+      if (pipes[i].name === name && pipes[i].repo) return repoSlug(pipes[i].repo);
+    }
+    var flows = (window.WORKFLOWS && cat && WORKFLOWS[cat.id]) || [];
+    for (var j = 0; j < flows.length; j++) {
+      if (flows[j].name === name && flows[j].repo) return repoSlug(flows[j].repo);
+    }
+    return "";
+  }
+
+  function autoFor(cat, route, step) {
+    var names = chipsFor(step, cat, route).filter(function (name) { return String(name || "").length >= 3; });
+    var out = [];
+    var seen = {};
+    function add(item) {
+      if (!item || !item.url || seen[item.url]) return;
+      if (!/^https?:\/\//.test(item.url)) return;
+      seen[item.url] = 1;
+      out.push(item);
+    }
+    (feeds.items || []).forEach(function (item) {
+      var title = String(item.title || "").toLowerCase();
+      var hit = names.some(function (name) { return hasMark(title, String(name).toLowerCase()); });
+      if (hit) add(item);
+    });
+    names.forEach(function (name) {
+      var info = repoCache[toolRepo(cat, name)];
+      if (!info || !info.releaseUrl) return;
+      add({
+        url: info.releaseUrl,
+        title: name + (info.release ? " " + info.release : ""),
+        source: "GitHub",
+        date: String(info.releaseAt || "").slice(0, 10),
+        auto: 1
+      });
+    });
+    out.sort(function (a, b) {
+      return String(b.date || "").localeCompare(String(a.date || ""));
+    });
+    return out.slice(0, 4).map(function (item) {
+      item.auto = 1;
+      return item;
+    });
+  }
+
+  function pullFeeds() {
+    if (/selftest=1/.test(location.search)) return;
+    if (feeds.at && ageHours(feeds.at) < 12) return;
+    fetch("https://api.stackexchange.com/2.3/questions?order=desc&sort=activity&site=bioinformatics&pagesize=50").then(function (res) {
+      if (!res.ok) throw new Error(String(res.status));
+      return res.json();
+    }).then(function (data) {
+      var items = [];
+      var seen = {};
+      ((data && data.items) || []).forEach(function (q) {
+        var url = String(q.link || "");
+        if (!/^https:\/\/([^/]+\.)?stackexchange\.com\//.test(url) || seen[url]) return;
+        var title = clean(q.title || "").slice(0, 140);
+        if (!title) return;
+        seen[url] = 1;
+        items.push({
+          url: url,
+          title: title,
+          source: "Bioinformatics SE",
+          date: isoDay(new Date((q.creation_date || 0) * 1000)),
+          auto: 1
+        });
+      });
+      if (!items.length) return;
+      feeds = { at: new Date().toISOString(), items: items };
+      saveFeeds();
+      fillAutos();
+    }).catch(function () {});
+  }
+
   function noteItem(n) {
     var li = el("li", "note-item");
     var line = el("div", "note-line");
-    line.appendChild(el("span", "tag", "社区补充"));
+    line.appendChild(el("span", "tag", n.auto ? "新链接" : "社区补充"));
     var a = link(n.url, n.title || n.source || n.url);
     line.appendChild(a);
     li.appendChild(line);
     var meta = el("div", "note-meta", (n.source || "") + " · " + (n.date || "").slice(0, 10));
-    var drop = document.createElement("button");
-    drop.type = "button";
-    drop.className = "note-drop";
-    drop.textContent = "移除";
-    drop.addEventListener("click", function () {
-      notes = notes.filter(function (item) { return item.id !== n.id; });
-      saveNotes();
-      render();
-    });
-    meta.appendChild(document.createTextNode(" · "));
-    meta.appendChild(drop);
+    if (!n.auto) {
+      var drop = document.createElement("button");
+      drop.type = "button";
+      drop.className = "note-drop";
+      drop.textContent = "移除";
+      drop.addEventListener("click", function () {
+        notes = notes.filter(function (item) { return item.id !== n.id; });
+        saveNotes();
+        render();
+      });
+      meta.appendChild(document.createTextNode(" · "));
+      meta.appendChild(drop);
+    }
     li.appendChild(meta);
     return li;
   }
@@ -591,28 +691,56 @@
     return ol;
   }
 
-  function renderStepNotes(cat, route, stepTitle) {
-    var list = notesFor(cat, route, stepTitle);
-    var box = el("div", "step-notes");
-    if (!list.length) return box;
+  function renderAged(list, oldLabel) {
+    var wrap = document.createElement("div");
     var parts = splitByAge(list);
-    if (parts.fresh.length) box.appendChild(noteList(parts.fresh));
+    if (parts.fresh.length) wrap.appendChild(noteList(parts.fresh));
     if (parts.old.length) {
       var fold = document.createElement("details");
       fold.className = "notes-old";
       var sum = document.createElement("summary");
-      sum.textContent = "更早的补充 · " + parts.old.length;
+      sum.textContent = oldLabel + " · " + parts.old.length;
       fold.appendChild(sum);
       fold.appendChild(noteList(parts.old));
-      box.appendChild(fold);
+      wrap.appendChild(fold);
     }
+    return wrap;
+  }
+
+  function renderStepNotes(cat, route, stepTitle) {
+    var list = notesFor(cat, route, stepTitle);
+    var step = null;
+    (cat.steps || []).forEach(function (s) { if (s.title === stepTitle) step = s; });
+    var box = el("div", "step-notes");
+    if (list.length) box.appendChild(renderAged(list, "更早的补充"));
+    var slot = el("div", "auto-slot");
+    slot.setAttribute("data-auto", stepTitle);
+    var autos = step ? autoFor(cat, route, step) : [];
+    if (autos.length) slot.appendChild(renderAged(autos, "更早的新链接"));
+    box.appendChild(slot);
     return box;
+  }
+
+  function fillAutos() {
+    if (!current || tab !== "guide") return;
+    var cat = catById(current);
+    if (!cat) return;
+    var route = activeRoute(cat) || methodRoute(cat);
+    viewEl.querySelectorAll("[data-auto]").forEach(function (slot) {
+      var title = slot.getAttribute("data-auto");
+      var step = null;
+      (cat.steps || []).forEach(function (s) { if (s.title === title) step = s; });
+      slot.innerHTML = "";
+      if (!step) return;
+      var autos = autoFor(cat, route, step);
+      if (autos.length) slot.appendChild(renderAged(autos, "更早的新链接"));
+    });
   }
 
   function renderNoteForm(cat, route, steps) {
     var box = el("section", "note-form");
     box.appendChild(el("h3", "section-title", "收一条链接"));
-    box.appendChild(el("p", "note", "微信公众号、论坛或其他网页都可以。只记下标题、日期和链接，挂在某一步下面，不改上面的步骤。链接只留在这台浏览器。"));
+    box.appendChild(el("p", "note", "公开列表里对得上这一步工具名的网址会自动出现在上面，点开是原文。微信文章可以贴在这里。贴上的链接只留在这台浏览器，不改步骤。"));
     var url = document.createElement("input");
     url.name = "url";
     url.type = "url";
@@ -899,6 +1027,21 @@
         html.push("<li>" + esc(n.step || "") + " · " + esc(n.source || "") + " · " + esc(n.date || ""));
         html.push("<br>" + esc(n.title || n.url));
         html.push("<br>" + esc(n.url) + "</li>");
+      });
+      html.push("</ul>");
+    }
+    var foundAuto = [];
+    steps.forEach(function (s) {
+      autoFor(cat, route, s).forEach(function (n) {
+        foundAuto.push({ step: s.title, item: n });
+      });
+    });
+    if (foundAuto.length) {
+      html.push("<h2>新链接</h2><ul>");
+      foundAuto.forEach(function (row) {
+        html.push("<li>" + esc(row.step) + " · " + esc(row.item.source || "") + " · " + esc(row.item.date || ""));
+        html.push("<br>" + esc(row.item.title || row.item.url));
+        html.push("<br>" + esc(row.item.url) + "</li>");
       });
       html.push("</ul>");
     }
@@ -1254,6 +1397,12 @@
     try { localStorage.setItem(repoCacheKey, JSON.stringify(repoCache)); } catch (e) {}
   }
 
+  function repoFresh(hit) {
+    if (!hit || Date.now() - hit.at >= 7 * 864e5) return false;
+    if (hit.missing) return true;
+    return Object.prototype.hasOwnProperty.call(hit, "releaseUrl");
+  }
+
   function paintRepo(node, info) {
     if (!node || !info) return;
     var bits = [];
@@ -1274,7 +1423,7 @@
     Array.prototype.forEach.call(nodes, function (node) {
       var slug = node.getAttribute("data-repo");
       var hit = repoCache[slug];
-      if (hit && Date.now() - hit.at < 7 * 864e5) paintRepo(node, hit);
+      if (hit && repoFresh(hit)) paintRepo(node, hit);
       else if (pending.indexOf(slug) < 0) pending.push(slug);
     });
     var index = 0;
@@ -1303,7 +1452,7 @@
         if (!res.ok) throw new Error(String(res.status));
         return res.json();
       }).then(function (repo) {
-        if (!repo || repo.missing) return { at: Date.now(), missing: true, archived: false, pushed: "", release: "" };
+        if (!repo || repo.missing) return { at: Date.now(), missing: true, archived: false, pushed: "", release: "", releaseUrl: "", releaseAt: "" };
         return fetch("https://api.github.com/repos/" + slug + "/releases/latest", {
           headers: { Accept: "application/vnd.github+json" }
         }).then(function (res) {
@@ -1316,7 +1465,9 @@
             missing: false,
             archived: !!repo.archived,
             pushed: repo.pushed_at || "",
-            release: rel && rel.tag_name ? rel.tag_name : ""
+            release: rel && rel.tag_name ? rel.tag_name : "",
+            releaseUrl: rel && rel.html_url ? rel.html_url : "",
+            releaseAt: rel && rel.published_at ? String(rel.published_at) : ""
           };
         });
       }).then(function (info) {
@@ -1327,6 +1478,7 @@
         repoCache[slug] = info;
         saveRepoCache();
         paintSlug(slug);
+        fillAutos();
       }).catch(function () {}).then(function () {
         if (!stopped) nextRepo();
       });
@@ -1506,6 +1658,40 @@
         if (a.textContent === "selftest-note") still = true;
       });
       if (still) issues.push("note remove");
+      var keptFeeds = (feeds.items || []).slice();
+      feeds.items = [{
+        url: "https://bioinformatics.stackexchange.com/questions/1",
+        title: "Flye selftest-feed",
+        source: "Bioinformatics SE",
+        date: todayISO(),
+        auto: 1
+      }];
+      render();
+      var feedLink = null;
+      viewEl.querySelectorAll(".auto-slot a").forEach(function (a) {
+        if (a.textContent === "Flye selftest-feed") feedLink = a;
+      });
+      if (!feedLink) issues.push("feed");
+      else if (feedLink.href.indexOf("bioinformatics.stackexchange.com/questions/1") < 0) issues.push("feed url");
+      var feedBody = "";
+      viewEl.querySelectorAll(".steps > li > div > p").forEach(function (p) { feedBody += p.textContent; });
+      if (feedBody.indexOf("selftest-feed") >= 0) issues.push("feed leak");
+      var hifiBtn = null;
+      viewEl.querySelectorAll(".paths button").forEach(function (b) {
+        if (b.getAttribute("data-path") === "hifi") hifiBtn = b;
+      });
+      if (hifiBtn) hifiBtn.click();
+      var onHifi = false;
+      viewEl.querySelectorAll(".auto-slot a").forEach(function (a) {
+        if (a.textContent === "Flye selftest-feed") onHifi = true;
+      });
+      if (onHifi) issues.push("feed path");
+      feeds.items = keptFeeds;
+      var backOnt = null;
+      viewEl.querySelectorAll(".paths button").forEach(function (b) {
+        if (b.getAttribute("data-path") === "ont") backOnt = b;
+      });
+      if (backOnt) backOnt.click();
     }
     if (statusEl.textContent.indexOf("这台浏览器") < 0) issues.push("live note");
     if (viewEl.querySelector('[data-tool="hifiasm"]')) issues.push("hifi leak");
@@ -1568,5 +1754,6 @@
   path = start.path;
   render();
   if (ageHours(live.updated) > 12 && !/selftest=1/.test(location.search)) refreshLive();
+  pullFeeds();
   if (/selftest=1/.test(location.search)) selfTest();
 })();
