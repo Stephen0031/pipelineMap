@@ -269,6 +269,7 @@
     viewEl.innerHTML = "";
     var lead = el("p", "lead", "每一类先写现在实际在用的步骤。有分叉的方向先选数据类型，再展开对应步骤、工具和可复制的方法。文献按被引和发表日期更新，并另收综述，两边互不覆盖。");
     viewEl.appendChild(lead);
+    viewEl.appendChild(el("p", "ask-hint", "打开下面任意一个方向，页面最上方有「免费问这条路径」。写下物种和读长就能问，不用密钥。"));
     var date = el("p", "caption", "攻略整理于 " + (G.reviewed || "") + "。文献来自 Europe PMC。标题下若写「页面自带」，别人看到的就是这一份；在这台浏览器里更新，不会改到别人打开的页面。");
     viewEl.appendChild(date);
     if (!cats.length) {
@@ -864,7 +865,7 @@
 
   function renderAsk(cat, route) {
     var box = el("section", "ask");
-    box.appendChild(el("h3", "section-title", "按我的数据看这条路径"));
+    box.appendChild(el("h3", "section-title", "免费问这条路径"));
     box.appendChild(el("p", "note", "免费，不用密钥。只根据这一页已经写好的步骤、方法和命令来答，不另编流程。你写的数据会发给这次问答用的免费接口。"));
     var q = document.createElement("textarea");
     q.name = "question";
@@ -876,7 +877,7 @@
     var row = el("div", "note-actions");
     var btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "copy";
+    btn.className = "ask-go";
     btn.textContent = asking ? "正在回答" : "按这条路径回答";
     btn.disabled = asking;
     var err = el("p", "ask-error", "");
@@ -974,12 +975,12 @@
       head.appendChild(el("p", "path-name", prose.name));
     }
     sheet.appendChild(head);
+    sheet.appendChild(renderAsk(cat, route || prose));
     var body = el("div", "sheet-body");
     var main = el("div", "sheet-main");
     main.appendChild(el("p", "lead", cat.summary));
     if (cat.scope) main.appendChild(el("p", "scope", cat.scope));
     if (prose) main.appendChild(renderInputs(cat, prose));
-    main.appendChild(renderAsk(cat, route || prose));
     var steps = (cat.steps || []).filter(function (s) { return listed(route, "steps", s.title); });
     var ol = el("ol", "steps");
     steps.forEach(function (s, i) {
