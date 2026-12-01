@@ -10,7 +10,6 @@
   var doneKey = "sx_done_v1";
   var notesKey = "sx_notes_v1";
   var feedsKey = "sx_feeds_v1";
-  var aiKeyName = "sx_ai_key_v1";
   var doneMap = {};
   var notes = [];
   var feeds = { at: "", items: [] };
@@ -866,7 +865,7 @@
   function renderAsk(cat, route) {
     var box = el("section", "ask");
     box.appendChild(el("h3", "section-title", "按我的数据看这条路径"));
-    box.appendChild(el("p", "note", "只根据这一页已经写好的步骤、方法和命令来答，不另编流程。密钥用你自己的 DeepSeek，只留在这台浏览器。"));
+    box.appendChild(el("p", "note", "免费，不用密钥。只根据这一页已经写好的步骤、方法和命令来答，不另编流程。你写的数据会发给这次问答用的免费接口。"));
     var q = document.createElement("textarea");
     q.name = "question";
     q.rows = 3;
@@ -874,25 +873,6 @@
     q.value = askDraft;
     q.addEventListener("input", function () { askDraft = q.value; });
     box.appendChild(q);
-    var keyFold = document.createElement("details");
-    keyFold.className = "ask-key";
-    var keySum = document.createElement("summary");
-    keySum.textContent = "DeepSeek 密钥";
-    keyFold.appendChild(keySum);
-    var key = document.createElement("input");
-    key.type = "password";
-    key.name = "key";
-    key.autocomplete = "off";
-    key.placeholder = "sk-";
-    try { key.value = localStorage.getItem(aiKeyName) || ""; } catch (e) { key.value = ""; }
-    key.addEventListener("change", function () {
-      try {
-        if (key.value.trim()) localStorage.setItem(aiKeyName, key.value.trim());
-        else localStorage.removeItem(aiKeyName);
-      } catch (e2) {}
-    });
-    keyFold.appendChild(key);
-    box.appendChild(keyFold);
     var row = el("div", "note-actions");
     var btn = document.createElement("button");
     btn.type = "button";
@@ -903,29 +883,20 @@
     btn.addEventListener("click", function () {
       err.textContent = "";
       var question = (q.value || "").trim();
-      var token = (key.value || "").trim();
-      if (!token) {
-        err.textContent = "先填写 DeepSeek 密钥。它只保存在这台浏览器。";
-        keyFold.open = true;
-        return;
-      }
       if (!question) {
         err.textContent = "先写你的物种、读长和有没有参考基因组。";
         return;
       }
-      try { localStorage.setItem(aiKeyName, token); } catch (e) {}
+      if (/selftest=1/.test(location.search)) return;
       var ticket = pathKey(cat, route);
       asking = true;
       btn.disabled = true;
       btn.textContent = "正在回答";
-      fetch("https://api.deepseek.com/chat/completions", {
+      fetch("https://api.apiaifree.com/v1/chat/completions", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: "deepseek-chat",
+          model: "free-ai",
           temperature: 0.2,
           max_tokens: 900,
           messages: [
@@ -937,7 +908,11 @@
           ]
         })
       }).then(function (res) {
-        return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; });
+        return res.text().then(function (raw) {
+          var data = null;
+          try { data = JSON.parse(raw); } catch (e) { data = null; }
+          return { ok: res.ok, status: res.status, data: data };
+        });
       }).then(function (pack) {
         asking = false;
         var nowCat = catById(current);
@@ -948,7 +923,7 @@
         }
         if (!pack.ok) {
           askAnswer = "";
-          err.textContent = pack.status === 401 ? "密钥没有通过。" : pack.status === 402 ? "DeepSeek 余额不足。" : "这次没有连上 DeepSeek。";
+          err.textContent = pack.status === 429 ? "免费次数暂时用完，过一会儿再问。" : "这次没有连上免费模型。";
           btn.disabled = false;
           btn.textContent = "按这条路径回答";
           return;
@@ -962,7 +937,7 @@
         asking = false;
         btn.disabled = false;
         btn.textContent = "按这条路径回答";
-        err.textContent = "这台浏览器没有连上 DeepSeek。";
+        err.textContent = "这台浏览器没有连上免费模型。";
       });
     });
     row.appendChild(btn);
@@ -1850,13 +1825,11 @@
       else {
         var askBefore = "";
         viewEl.querySelectorAll(".steps > li > div > p").forEach(function (p) { askBefore += p.textContent; });
-        var keyIn = viewEl.querySelector(".ask input[name=key]");
         var qIn = viewEl.querySelector(".ask textarea");
-        if (keyIn) keyIn.value = "";
-        if (qIn) qIn.value = "ONT 植物";
+        if (qIn) qIn.value = "";
         viewEl.querySelector(".ask button").click();
         var askErr = viewEl.querySelector(".ask-error");
-        if (!askErr || askErr.textContent.indexOf("密钥") < 0) issues.push("ask key");
+        if (!askErr || askErr.textContent.indexOf("物种") < 0) issues.push("ask empty");
         var askAfter = "";
         viewEl.querySelectorAll(".steps > li > div > p").forEach(function (p) { askAfter += p.textContent; });
         if (askBefore !== askAfter) issues.push("ask leak");
