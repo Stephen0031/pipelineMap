@@ -570,6 +570,40 @@ a { color: var(--ink); text-underline-offset: 3px; }
   font-size: 14px;
 }
 
+.ask { margin: 22px 0 4px; }
+
+.ask .section-title { margin-top: 0; }
+
+.ask textarea,
+.ask-key input {
+  width: 100%;
+  margin-top: 8px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+  resize: vertical;
+}
+
+.ask-key { margin-top: 8px; }
+
+.ask-key summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ask-error {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.ask-out {
+  margin-top: 14px;
+  white-space: pre-wrap;
+}
+
 .note-fields {
   display: grid;
   gap: 8px;
