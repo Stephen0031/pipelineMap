@@ -8,12 +8,16 @@
   var refreshing = false;
   var repoCacheKey = "sx_repo_v1";
   var doneKey = "sx_done_v1";
+  var notesKey = "sx_notes_v1";
   var doneMap = {};
+  var notes = [];
   var focusStep = "";
   var repoCache = {};
   var repoWait = {};
   try { repoCache = JSON.parse(localStorage.getItem(repoCacheKey) || "{}") || {}; } catch (e) { repoCache = {}; }
   try { doneMap = JSON.parse(localStorage.getItem(doneKey) || "{}") || {}; } catch (e) { doneMap = {}; }
+  try { notes = JSON.parse(localStorage.getItem(notesKey) || "[]") || []; } catch (e) { notes = []; }
+  if (!Array.isArray(notes)) notes = [];
 
   var titleEl = document.getElementById("title");
   var enEl = document.getElementById("en");
@@ -508,6 +512,185 @@
     return box;
   }
 
+  function saveNotes() {
+    try { localStorage.setItem(notesKey, JSON.stringify(notes)); } catch (e) {}
+  }
+
+  function todayISO() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1);
+    var day = String(d.getDate());
+    if (m.length < 2) m = "0" + m;
+    if (day.length < 2) day = "0" + day;
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+
+  function noteSource(url) {
+    var host = "";
+    try { host = new URL(url).hostname.replace(/^www\./, "").toLowerCase(); } catch (e) { return "链接"; }
+    if (host === "mp.weixin.qq.com") return "微信公众号";
+    if (host.indexOf("zhihu.com") >= 0) return "知乎";
+    if (host.indexOf("biostars.org") >= 0) return "BioStars";
+    if (host.indexOf("github.com") >= 0) return "GitHub";
+    if (host.indexOf("biotrainee.com") >= 0) return "生信人";
+    return host;
+  }
+
+  function notesFor(cat, route, stepTitle) {
+    var pathId = route && route.id ? route.id : "";
+    return notes.filter(function (n) {
+      if (!n || n.cat !== cat.id || (n.path || "") !== pathId) return false;
+      if (stepTitle && n.step !== stepTitle) return false;
+      return true;
+    }).sort(function (a, b) {
+      return String(b.date || b.added || "").localeCompare(String(a.date || a.added || ""));
+    });
+  }
+
+  function splitByAge(list) {
+    var cut = todayISO();
+    var oldLine = new Date();
+    oldLine.setDate(oldLine.getDate() - 180);
+    var oldKey = oldLine.getFullYear() + "-" + ("0" + (oldLine.getMonth() + 1)).slice(-2) + "-" + ("0" + oldLine.getDate()).slice(-2);
+    var fresh = [];
+    var old = [];
+    list.forEach(function (n) {
+      var day = (n.date || n.added || cut).slice(0, 10);
+      if (day < oldKey) old.push(n);
+      else fresh.push(n);
+    });
+    return { fresh: fresh, old: old };
+  }
+
+  function noteItem(n) {
+    var li = el("li", "note-item");
+    var line = el("div", "note-line");
+    line.appendChild(el("span", "tag", "社区补充"));
+    var a = link(n.url, n.title || n.source || n.url);
+    line.appendChild(a);
+    li.appendChild(line);
+    var meta = el("div", "note-meta", (n.source || "") + " · " + (n.date || "").slice(0, 10));
+    var drop = document.createElement("button");
+    drop.type = "button";
+    drop.className = "note-drop";
+    drop.textContent = "移除";
+    drop.addEventListener("click", function () {
+      notes = notes.filter(function (item) { return item.id !== n.id; });
+      saveNotes();
+      render();
+    });
+    meta.appendChild(document.createTextNode(" · "));
+    meta.appendChild(drop);
+    li.appendChild(meta);
+    return li;
+  }
+
+  function noteList(list) {
+    var ol = el("ol", "note-list");
+    list.forEach(function (n) { ol.appendChild(noteItem(n)); });
+    return ol;
+  }
+
+  function renderStepNotes(cat, route, stepTitle) {
+    var list = notesFor(cat, route, stepTitle);
+    var box = el("div", "step-notes");
+    if (!list.length) return box;
+    var parts = splitByAge(list);
+    if (parts.fresh.length) box.appendChild(noteList(parts.fresh));
+    if (parts.old.length) {
+      var fold = document.createElement("details");
+      fold.className = "notes-old";
+      var sum = document.createElement("summary");
+      sum.textContent = "更早的补充 · " + parts.old.length;
+      fold.appendChild(sum);
+      fold.appendChild(noteList(parts.old));
+      box.appendChild(fold);
+    }
+    return box;
+  }
+
+  function renderNoteForm(cat, route, steps) {
+    var box = el("section", "note-form");
+    box.appendChild(el("h3", "section-title", "收一条链接"));
+    box.appendChild(el("p", "note", "微信公众号、论坛或其他网页都可以。只记下标题、日期和链接，挂在某一步下面，不改上面的步骤。链接只留在这台浏览器。"));
+    var url = document.createElement("input");
+    url.name = "url";
+    url.type = "url";
+    url.placeholder = "https://";
+    url.autocomplete = "off";
+    var title = document.createElement("input");
+    title.name = "title";
+    title.type = "text";
+    title.placeholder = "标题，可以空着";
+    title.maxLength = 120;
+    var date = document.createElement("input");
+    date.name = "date";
+    date.type = "date";
+    date.value = todayISO();
+    var sel = document.createElement("select");
+    sel.name = "step";
+    steps.forEach(function (s) {
+      var o = document.createElement("option");
+      o.value = s.title;
+      o.textContent = s.title;
+      sel.appendChild(o);
+    });
+    function field(label, control) {
+      var wrap = el("label", "");
+      wrap.appendChild(document.createTextNode(label));
+      wrap.appendChild(control);
+      return wrap;
+    }
+    var grid = el("div", "note-fields");
+    grid.appendChild(field("链接", url));
+    grid.appendChild(field("标题", title));
+    grid.appendChild(field("日期", date));
+    grid.appendChild(field("挂在哪一步", sel));
+    box.appendChild(grid);
+    var row = el("div", "note-actions");
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "copy";
+    btn.textContent = "收进这一步";
+    var err = el("p", "note-error", "");
+    btn.addEventListener("click", function () {
+      err.textContent = "";
+      var raw = (url.value || "").trim();
+      var parsed;
+      try { parsed = new URL(raw); } catch (e) { parsed = null; }
+      if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
+        err.textContent = "请贴一条 http 或 https 链接。";
+        return;
+      }
+      var stepTitle = sel.value;
+      var pathId = route && route.id ? route.id : "";
+      var exists = notes.some(function (n) {
+        return n.cat === cat.id && (n.path || "") === pathId && n.step === stepTitle && n.url === parsed.href;
+      });
+      if (exists) {
+        err.textContent = "这条链接已经挂在这一步上。";
+        return;
+      }
+      notes.push({
+        id: String(Date.now()),
+        url: parsed.href,
+        title: (title.value || "").trim().slice(0, 120),
+        source: noteSource(parsed.href),
+        date: date.value || todayISO(),
+        added: todayISO(),
+        cat: cat.id,
+        path: pathId,
+        step: stepTitle
+      });
+      saveNotes();
+      render();
+    });
+    row.appendChild(btn);
+    box.appendChild(row);
+    box.appendChild(err);
+    return box;
+  }
+
   function renderGuide(cat) {
     var route = activeRoute(cat);
     var prose = methodRoute(cat);
@@ -564,11 +747,13 @@
       stepBody.appendChild(tick);
       stepBody.appendChild(el("p", "", stepText(cat, route || prose, s)));
       stepBody.appendChild(chipRow(chipsFor(s, cat, route)));
+      stepBody.appendChild(renderStepNotes(cat, route || prose, s.title));
       li.appendChild(num);
       li.appendChild(stepBody);
       ol.appendChild(li);
     });
     if (steps.length) main.appendChild(ol);
+    if (steps.length) main.appendChild(renderNoteForm(cat, route || prose, steps));
     var pipes = (cat.pipelines || []).filter(function (p) { return listed(route, "tools", p.name); });
     if (pipes.length) {
       main.appendChild(el("h3", "section-title", "放进方法里的工具"));
@@ -704,6 +889,16 @@
         if (p.role) html.push("<br>" + esc(p.role));
         if (p.doi) html.push("<br>https://doi.org/" + esc(p.doi));
         html.push("</li>");
+      });
+      html.push("</ul>");
+    }
+    var extra = notesFor(cat, route || methodRoute(cat));
+    if (extra.length) {
+      html.push("<h2>社区补充</h2><ul>");
+      extra.forEach(function (n) {
+        html.push("<li>" + esc(n.step || "") + " · " + esc(n.source || "") + " · " + esc(n.date || ""));
+        html.push("<br>" + esc(n.title || n.url));
+        html.push("<br>" + esc(n.url) + "</li>");
       });
       html.push("</ul>");
     }
@@ -1283,6 +1478,35 @@
     if (stepTextNow.indexOf("hifiasm") >= 0 || stepTextNow.indexOf("达不到染色体") >= 0) issues.push("ont trim");
     if (stepTextNow.indexOf("Flye") < 0) issues.push("ont sentence");
     if (!viewEl.querySelector(".tick input")) issues.push("tick");
+    if (!viewEl.querySelector(".note-form")) issues.push("noteform");
+    else {
+      var urlIn = viewEl.querySelector(".note-form input[name=url]");
+      var titleIn = viewEl.querySelector(".note-form input[name=title]");
+      var stepSel = viewEl.querySelector(".note-form select");
+      urlIn.value = "https://mp.weixin.qq.com/s/selftest";
+      titleIn.value = "selftest-note";
+      if (stepSel.options.length) stepSel.value = stepSel.options[0].value;
+      viewEl.querySelector(".note-form button").click();
+      var hung = null;
+      viewEl.querySelectorAll(".step-notes a").forEach(function (a) {
+        if (a.textContent === "selftest-note") hung = a;
+      });
+      if (!hung) issues.push("note add");
+      var body = "";
+      viewEl.querySelectorAll(".steps > li > div > p").forEach(function (p) { body += p.textContent; });
+      if (body.indexOf("selftest-note") >= 0) issues.push("note leak");
+      if (hung) {
+        var item = hung.parentElement;
+        while (item && !item.classList.contains("note-item")) item = item.parentElement;
+        var drop = item && item.querySelector(".note-drop");
+        if (drop) drop.click();
+      }
+      var still = false;
+      viewEl.querySelectorAll(".step-notes a").forEach(function (a) {
+        if (a.textContent === "selftest-note") still = true;
+      });
+      if (still) issues.push("note remove");
+    }
     if (statusEl.textContent.indexOf("这台浏览器") < 0) issues.push("live note");
     if (viewEl.querySelector('[data-tool="hifiasm"]')) issues.push("hifi leak");
     if (!viewEl.querySelector('[data-tool="Flye"]')) issues.push("flye");
