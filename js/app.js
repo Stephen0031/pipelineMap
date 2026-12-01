@@ -10,10 +10,15 @@
   var doneKey = "sx_done_v1";
   var notesKey = "sx_notes_v1";
   var feedsKey = "sx_feeds_v1";
+  var aiKeyName = "sx_ai_key_v1";
   var doneMap = {};
   var notes = [];
   var feeds = { at: "", items: [] };
   var focusStep = "";
+  var askDraft = "";
+  var askAnswer = "";
+  var askFor = "";
+  var asking = false;
   var repoCache = {};
   var repoWait = {};
   try { repoCache = JSON.parse(localStorage.getItem(repoCacheKey) || "{}") || {}; } catch (e) { repoCache = {}; }
@@ -822,6 +827,151 @@
     return box;
   }
 
+  function pathKey(cat, route) {
+    return cat.id + "/" + ((route && route.id) || "");
+  }
+
+  function handbookBrief(cat, route) {
+    var info = routeInputs(cat, route);
+    var lines = [];
+    lines.push("方向：" + cat.name);
+    lines.push("路径：" + (route && route.name ? route.name : cat.name));
+    var others = routeList(cat).filter(function (r) { return !route || r.id !== route.id; }).map(function (r) { return r.name; });
+    if (others.length) lines.push("同一方向的其他路径，只有名字：" + others.join("、"));
+    lines.push("数据类型：" + info.data);
+    lines.push("要准备的文件：" + info.files);
+    lines.push("样品表：" + info.sheet);
+    if (cat.summary) lines.push("概述：" + cat.summary);
+    if (cat.scope) lines.push("范围：" + cat.scope);
+    var steps = (cat.steps || []).filter(function (s) { return listed(route, "steps", s.title); });
+    lines.push("步骤：");
+    steps.forEach(function (s, i) {
+      lines.push((i + 1) + ". " + s.title);
+      lines.push(stepText(cat, route, s));
+      var tools = chipsFor(s, cat, route);
+      if (tools.length) lines.push("工具：" + tools.join("、"));
+    });
+    if (route && route.methods) lines.push("方法：" + route.methods);
+    var flows = listedFlows(cat, route);
+    if (flows.length) {
+      lines.push("命令：");
+      flows.forEach(function (w) {
+        lines.push(w.name);
+        lines.push(w.command || "");
+      });
+    }
+    return lines.join("\n");
+  }
+
+  function renderAsk(cat, route) {
+    var box = el("section", "ask");
+    box.appendChild(el("h3", "section-title", "按我的数据看这条路径"));
+    box.appendChild(el("p", "note", "只根据这一页已经写好的步骤、方法和命令来答，不另编流程。密钥用你自己的 DeepSeek，只留在这台浏览器。"));
+    var q = document.createElement("textarea");
+    q.name = "question";
+    q.rows = 3;
+    q.placeholder = "例如：水稻，ONT 30×，另有 Illumina，没有参考基因组";
+    q.value = askDraft;
+    q.addEventListener("input", function () { askDraft = q.value; });
+    box.appendChild(q);
+    var keyFold = document.createElement("details");
+    keyFold.className = "ask-key";
+    var keySum = document.createElement("summary");
+    keySum.textContent = "DeepSeek 密钥";
+    keyFold.appendChild(keySum);
+    var key = document.createElement("input");
+    key.type = "password";
+    key.name = "key";
+    key.autocomplete = "off";
+    key.placeholder = "sk-";
+    try { key.value = localStorage.getItem(aiKeyName) || ""; } catch (e) { key.value = ""; }
+    key.addEventListener("change", function () {
+      try {
+        if (key.value.trim()) localStorage.setItem(aiKeyName, key.value.trim());
+        else localStorage.removeItem(aiKeyName);
+      } catch (e2) {}
+    });
+    keyFold.appendChild(key);
+    box.appendChild(keyFold);
+    var row = el("div", "note-actions");
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "copy";
+    btn.textContent = asking ? "正在回答" : "按这条路径回答";
+    btn.disabled = asking;
+    var err = el("p", "ask-error", "");
+    btn.addEventListener("click", function () {
+      err.textContent = "";
+      var question = (q.value || "").trim();
+      var token = (key.value || "").trim();
+      if (!token) {
+        err.textContent = "先填写 DeepSeek 密钥。它只保存在这台浏览器。";
+        keyFold.open = true;
+        return;
+      }
+      if (!question) {
+        err.textContent = "先写你的物种、读长和有没有参考基因组。";
+        return;
+      }
+      try { localStorage.setItem(aiKeyName, token); } catch (e) {}
+      var ticket = pathKey(cat, route);
+      asking = true;
+      btn.disabled = true;
+      btn.textContent = "正在回答";
+      fetch("https://api.deepseek.com/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token
+        },
+        body: JSON.stringify({
+          model: "deepseek-chat",
+          temperature: 0.2,
+          max_tokens: 900,
+          messages: [
+            {
+              role: "system",
+              content: "你是流程册的导读。只能使用用户给出的材料回答，材料里没有的工具、步骤、参数和样品表的列都不要写。先用一两句说这条路径适不适合这份数据。若同一方向的另一条路径更合适，只指出那条路径的名字。若问题已经不是这个方向，直接说明并停止。用中文，按材料里的步骤顺序说要做什么，命令只引用材料中已有的命令。"
+            },
+            { role: "user", content: handbookBrief(cat, route) + "\n\n我的数据：\n" + question }
+          ]
+        })
+      }).then(function (res) {
+        return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; });
+      }).then(function (pack) {
+        asking = false;
+        var nowCat = catById(current);
+        var nowRoute = nowCat ? (activeRoute(nowCat) || methodRoute(nowCat)) : null;
+        if (!nowCat || pathKey(nowCat, nowRoute) !== ticket) {
+          render();
+          return;
+        }
+        if (!pack.ok) {
+          askAnswer = "";
+          err.textContent = pack.status === 401 ? "密钥没有通过。" : pack.status === 402 ? "DeepSeek 余额不足。" : "这次没有连上 DeepSeek。";
+          btn.disabled = false;
+          btn.textContent = "按这条路径回答";
+          return;
+        }
+        var text = pack.data && pack.data.choices && pack.data.choices[0] && pack.data.choices[0].message && pack.data.choices[0].message.content;
+        askAnswer = String(text || "").trim();
+        askFor = ticket;
+        if (!askAnswer) err.textContent = "没有返回可用的回答。";
+        render();
+      }).catch(function () {
+        asking = false;
+        btn.disabled = false;
+        btn.textContent = "按这条路径回答";
+        err.textContent = "这台浏览器没有连上 DeepSeek。";
+      });
+    });
+    row.appendChild(btn);
+    box.appendChild(row);
+    box.appendChild(err);
+    if (askAnswer && askFor === pathKey(cat, route)) box.appendChild(el("div", "ask-out", askAnswer));
+    return box;
+  }
+
   function renderGuide(cat) {
     var route = activeRoute(cat);
     var prose = methodRoute(cat);
@@ -854,6 +1004,7 @@
     main.appendChild(el("p", "lead", cat.summary));
     if (cat.scope) main.appendChild(el("p", "scope", cat.scope));
     if (prose) main.appendChild(renderInputs(cat, prose));
+    main.appendChild(renderAsk(cat, route || prose));
     var steps = (cat.steps || []).filter(function (s) { return listed(route, "steps", s.title); });
     var ol = el("ol", "steps");
     steps.forEach(function (s, i) {
@@ -1695,6 +1846,21 @@
         if (b.getAttribute("data-path") === "ont") backOnt = b;
       });
       if (backOnt) backOnt.click();
+      if (!viewEl.querySelector(".ask")) issues.push("ask");
+      else {
+        var askBefore = "";
+        viewEl.querySelectorAll(".steps > li > div > p").forEach(function (p) { askBefore += p.textContent; });
+        var keyIn = viewEl.querySelector(".ask input[name=key]");
+        var qIn = viewEl.querySelector(".ask textarea");
+        if (keyIn) keyIn.value = "";
+        if (qIn) qIn.value = "ONT 植物";
+        viewEl.querySelector(".ask button").click();
+        var askErr = viewEl.querySelector(".ask-error");
+        if (!askErr || askErr.textContent.indexOf("密钥") < 0) issues.push("ask key");
+        var askAfter = "";
+        viewEl.querySelectorAll(".steps > li > div > p").forEach(function (p) { askAfter += p.textContent; });
+        if (askBefore !== askAfter) issues.push("ask leak");
+      }
     }
     if (statusEl.textContent.indexOf("这台浏览器") < 0) issues.push("live note");
     if (viewEl.querySelector('[data-tool="hifiasm"]')) issues.push("hifi leak");
