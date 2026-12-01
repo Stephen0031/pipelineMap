@@ -471,7 +471,7 @@ a { color: var(--accent); }
   padding: 0;
 }
 
-.steps li {
+.steps > li {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
   gap: 8px 12px;
@@ -480,7 +480,7 @@ a { color: var(--accent); }
   scroll-margin-top: 76px;
 }
 
-.steps li.find { background: rgba(143, 61, 43, 0.06); }
+.steps > li.find { background: rgba(143, 61, 43, 0.06); }
 
 .tick {
   display: flex;
@@ -490,7 +490,7 @@ a { color: var(--accent); }
 
 .tick input { margin-top: 6px; }
 
-.steps li.done h3 { color: var(--muted); }
+.steps > li.done h3 { color: var(--muted); }
 
 .step-n {
   font-family: var(--mono);
@@ -509,6 +509,78 @@ a { color: var(--accent); }
 .section-title { margin-top: 28px; }
 
 .steps p { margin: 6px 0 0; }
+
+.step-notes { margin-top: 8px; }
+
+.note-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.note-item { padding: 8px 0 0; }
+
+.note-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: baseline;
+  line-height: 1.45;
+}
+
+.note-line .tag { white-space: nowrap; }
+
+.note-line a { min-width: 0; }
+
+.note-meta {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.note-drop {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.notes-old { margin-top: 6px; }
+.notes-old summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+
+.note-form { margin-top: 8px; }
+
+.note-fields {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.note-fields label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.note-fields input,
+.note-fields select {
+  width: 100%;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+  color: var(--ink);
+}
+
+.note-actions { margin-top: 10px; }
+
+.note-error {
+  margin: 6px 0 0;
+  color: var(--accent);
+  font-size: 13px;
+}
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
@@ -820,5 +892,5 @@ a { color: var(--accent); }
   .origin { grid-template-columns: 1fr; }
   .origin-side { border-left: 0; border-top: 1px solid #24362c; }
   #originList { max-height: 200px; }
-  .steps li { grid-template-columns: 36px minmax(0, 1fr); }
+  .steps > li { grid-template-columns: 36px minmax(0, 1fr); }
 }
