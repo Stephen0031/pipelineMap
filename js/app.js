@@ -265,7 +265,7 @@
     viewEl.innerHTML = "";
     var lead = el("p", "lead", "每一类先写现在实际在用的步骤。有分叉的方向先选数据类型，再展开对应步骤、工具和可复制的方法。文献按被引和发表日期更新，并另收综述，两边互不覆盖。");
     viewEl.appendChild(lead);
-    var date = el("p", "caption", "攻略整理于 " + (G.reviewed || "") + "。文献来自 Europe PMC。右上角若写「页面自带」，别人看到的就是这一份；在这台浏览器里更新，不会改到别人打开的页面。");
+    var date = el("p", "caption", "攻略整理于 " + (G.reviewed || "") + "。文献来自 Europe PMC。标题下若写「页面自带」，别人看到的就是这一份；在这台浏览器里更新，不会改到别人打开的页面。");
     viewEl.appendChild(date);
     if (!cats.length) {
       viewEl.appendChild(el("p", "empty", "没有匹配的方向或工具。"));
@@ -314,7 +314,7 @@
     var sum = document.createElement("summary");
     sum.textContent = "每天自动更新怎么跑";
     how.appendChild(sum);
-    how.appendChild(el("p", "", "打开本页时，如果文献超过 12 小时，会自动向 Europe PMC 要一次。也可以点右上角立即更新。每完成一个方向就写入本机，中途关掉仍保留已经更新的部分。"));
+    how.appendChild(el("p", "", "打开本页时，如果文献超过 12 小时，会自动向 Europe PMC 要一次。也可以点「立即更新文献」。每完成一个方向就写入本机，中途关掉仍保留已经更新的部分。"));
     var p2 = el("p", "");
     p2.appendChild(document.createTextNode("要在不打开网页时每天更新，在本目录执行 "));
     var code = document.createElement("code");
@@ -738,8 +738,11 @@
   }
 
   function renderNoteForm(cat, route, steps) {
-    var box = el("section", "note-form");
-    box.appendChild(el("h3", "section-title", "收一条链接"));
+    var box = document.createElement("details");
+    box.className = "note-form";
+    var sum = document.createElement("summary");
+    sum.textContent = "贴一条链接";
+    box.appendChild(sum);
     box.appendChild(el("p", "note", "公开列表里对得上这一步工具名的网址会自动出现在上面，点开是原文。微信文章可以贴在这里。贴上的链接只留在这台浏览器，不改步骤。"));
     var url = document.createElement("input");
     url.name = "url";
@@ -1110,7 +1113,7 @@
       return true;
     });
     if (!papers.length) {
-      var empty = el("p", "empty", "这一栏还没有文献。点右上角立即更新，或在本目录运行 update.ps1。");
+      var empty = el("p", "empty", "这一栏还没有文献。点「立即更新文献」，或在本目录运行 update.ps1。");
       viewEl.appendChild(empty);
       return;
     }
