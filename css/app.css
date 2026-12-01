@@ -574,8 +574,7 @@ a { color: var(--ink); text-underline-offset: 3px; }
 
 .ask .section-title { margin-top: 0; }
 
-.ask textarea,
-.ask-key input {
+.ask textarea {
   width: 100%;
   margin-top: 8px;
   background: transparent;
@@ -583,14 +582,6 @@ a { color: var(--ink); text-underline-offset: 3px; }
   border-bottom: 1px solid var(--line);
   padding: 8px 0;
   resize: vertical;
-}
-
-.ask-key { margin-top: 8px; }
-
-.ask-key summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-size: 13px;
 }
 
 .ask-error {
